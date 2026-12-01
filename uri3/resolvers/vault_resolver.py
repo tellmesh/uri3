@@ -7,7 +7,7 @@ boundaries (`resolve_secrets=True`).
 from __future__ import annotations
 
 import base64
-from contextlib import closing
+from contextlib import ExitStack, closing
 from dataclasses import dataclass
 import hashlib
 import json
@@ -269,22 +269,34 @@ def resolve_proc(uri: str, *, principal: str = "tellmesh:uri3", root: Path | Non
     norm_uri, op_path = parse_proc_uri(uri)
     state_dir = resolve_urtlog_state_dir(root)
     entry: dict[str, Any] | None = None
-    if state_dir is not None and (state_dir / "registry.sqlite3").is_file():
-        try:
-            from urtlog.registry import UnifiedRegistry
-            from urtlog.security import AccessContext
+    builtin_route = False
+    if state_dir is not None:
+        if (state_dir / "registry.sqlite3").is_file():
+            try:
+                from urtlog.registry import UnifiedRegistry
+                from urtlog.security import AccessContext
 
-            ctx = AccessContext(principal=principal, roles=frozenset({"assistant"}), max_sensitivity="internal")
-            with closing(UnifiedRegistry(state_dir)) as reg:
-                rows = reg.search(ctx, kind="uri", prefix=op_path, limit=8)
-                entry = next((row for row in rows if row.get("address") == norm_uri), None)
-        except ImportError:
-            entry = None
+                ctx = AccessContext(principal=principal, roles=frozenset({"assistant"}), max_sensitivity="internal")
+                with closing(UnifiedRegistry(state_dir)) as reg:
+                    rows = reg.search(ctx, kind="uri", prefix=op_path, limit=8)
+                    entry = next((row for row in rows if row.get("address") == norm_uri), None)
+            except ImportError:
+                entry = None
+        if norm_uri.startswith("proc://uribus/"):
+            try:
+                from urtlog.uribus_domain_routes import DOMAIN_URIBUS_HANDLERS, REQUIRED_CORE_ROUTES
+                from urtlog.uribus_task_bridge import FACADE_URIBUS_HANDLERS
+
+                known_routes = set(REQUIRED_CORE_ROUTES) | set(DOMAIN_URIBUS_HANDLERS) | set(FACADE_URIBUS_HANDLERS)
+                builtin_route = norm_uri in known_routes
+            except ImportError:
+                builtin_route = False
     return {
         "scheme": "proc",
         "uri": norm_uri,
         "op_path": op_path,
         "registered": entry is not None,
+        "builtin_route": builtin_route,
         "available": False,
         "entry": entry,
     }
@@ -331,13 +343,16 @@ def call_proc(uri: str, payload: dict[str, Any] | None = None, *, root: Path | N
     state_dir = resolve_urtlog_state_dir(root)
     if state_dir is None:
         raise ValueError("proc:// call requires URTLOG_API_URL or URTLOG_STATE_DIR")
+    from urtlog.registry import UnifiedRegistry
     from urtlog.security import UrnVault
+    from urtlog.server import UrtServiceFacade
     from urtlog.store import UrtLogStore
-    from urtlog.uribus import UriBus
 
-    with closing(UrtLogStore(state_dir)) as store:
-        bus = UriBus(store, vault=UrnVault(state_dir / "vault"), node_id="uri3-client")
-        return bus.call(norm_uri, arguments, actor=actor, roles=roles, tenant=tenant, idempotency_key=idem_key)
+    with ExitStack() as stack:
+        store = stack.enter_context(closing(UrtLogStore(state_dir)))
+        registry = stack.enter_context(closing(UnifiedRegistry(state_dir)))
+        facade = UrtServiceFacade(store, UrnVault(state_dir / "vault"), registry)
+        return facade.uribus.call(norm_uri, arguments, actor=actor, roles=roles, tenant=tenant, idempotency_key=idem_key)
 
 
 @dataclass(frozen=True)

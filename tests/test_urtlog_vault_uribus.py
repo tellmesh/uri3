@@ -134,6 +134,18 @@ def test_proc_resolve_via_registry_and_call_via_uribus(tmp_path: Path, monkeypat
     assert res.target["available"] is False
 
     # Built-in UriBus handler executes and records PLAN->LOG in UrtLogStore.
+    ping_res = call("proc://uribus/system/ping", {"probe": 1})
+    assert ping_res["ok"] is True
+    assert ping_res["result"]["pong"] is True
+
+    conf_res = call("proc://uribus/profile/conformance", {})
+    assert conf_res["ok"] is True
+    assert conf_res["result"]["compliant"] is True
+
+    dev_res = call("proc://uribus/device/discover", {"limit": 5})
+    assert dev_res["ok"] is True
+    assert dev_res["result"]["schema"] == "uritime.uribus.domain-discover/v1"
+
     metrics_res = call("proc://uribus/metrics/plan-to-log", {"window_seconds": 3600})
     assert metrics_res["ok"] is True
     assert metrics_res["result"]["schema"] == "uritime.uribus.plan-to-log-metrics/v1"
