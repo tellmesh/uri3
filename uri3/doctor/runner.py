@@ -6,6 +6,7 @@ from typing import Any
 from uri3.doctor import checks
 from uri3.doctor.envelope_migrate import migrate_workflow_logs
 from uri3.doctor.registry_index import write_registry_indexes
+from uri3.doctor.resource_access import export_tellmesh_resource_access_catalog
 from uri3.resolvers.explain import default_touri_registry
 
 
@@ -71,6 +72,7 @@ def run_doctor(
     capability_plan: bool = False,
     replay_failures: bool = False,
     build_registry: bool = False,
+    export_resource_access: bool = False,
     strict_envelope: bool = False,
     migrate_envelope: bool = False,
 ) -> dict[str, Any]:
@@ -101,6 +103,10 @@ def run_doctor(
         payload["registry_index"] = index_result
         if not index_result.get("ok"):
             payload["ok"] = False
+    if export_resource_access:
+        payload["resource_access_catalog"] = export_tellmesh_resource_access_catalog(
+            repo_root, registry_path=registry_path
+        )
     if migration is not None:
         payload["envelope_migration"] = migration
         if migration.get("updated_events"):
