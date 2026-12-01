@@ -1,0 +1,113 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-001",
+  "summary": "Adopt wellmanifest/new-project 0.20.168 governance standard",
+  "workstream": "governance",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P2",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-001/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "pyproject.toml",
+    ".aider.conf.yml",
+    ".benchmarks/**",
+    ".cursor/rules/**",
+    ".githooks/**",
+    ".github/copilot-instructions.md",
+    ".github/workflows/new-project-governance.yml",
+    ".gitignore",
+    ".governance/**",
+    ".redup/**",
+    ".reuse/**",
+    ".subactor/**",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "GEMINI.md",
+    "README.md",
+    "CHANGELOG.md",
+    ".env.example",
+    "goal.yaml",
+    "LICENSE*",
+    "project.sh",
+    "project.bat",
+    "project/**",
+    "scripts/install-agent-hosts.sh",
+    "scripts/runtime.sh",
+    "wellmanifest_governance.py",
+    "worktree-guard.yaml",
+    ".gitattributes",
+    ".github/workflows/new-project-branch-hygiene.yml"
+  ],
+  "forbiddenPaths": [
+    ".env",
+    ".env.*",
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "4105f23e7b4eec79a0e52348d6f401a9cec7fb20",
+    "targetBranch": "main",
+    "outcome": "Adopt wellmanifest/new-project 0.20.168 governance standard and configure uri3 workstreams.",
+    "nonGoals": [
+      "No product runtime logic modifications"
+    ],
+    "complexity": "L",
+    "estimatedMinutes": 30,
+    "standardAdoption": {
+      "sourceRepository": "wellmanifest/new-project",
+      "fromRevision": null,
+      "toRevision": "b7d2de9ad8d1e993262d99cd92d89dfede23a116"
+    },
+    "budgets": {
+      "maxImplementationFiles": 15,
+      "maxAffectedComponents": 5,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Adopt wellmanifest/new-project 0.20.168 governance standard, set docker.required=false, declare application workstream paths for uri3/** and config/**, and add pyproject.toml governance pytest plugin wiring.",
+      "components": [
+        {
+          "name": "governance",
+          "paths": [
+            "**"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert PR commit."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "./project/governance-check.sh --base origin/main"
+        ],
+        "evidence": "project/ticket-001/README.md"
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "python3 -m pytest -q tests/test_resolvers.py"
+        ],
+        "evidence": "project/ticket-001/README.md"
+      }
+    ]
+  }
+}
