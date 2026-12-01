@@ -36,6 +36,9 @@ def build_scheme_registry() -> dict[str, SchemeSpec]:
         resource_like.resource_like_spec("assertion", "Verification/assertion step in a workflow graph."),
         resource_like.resource_like_spec("hypervisor", "Hypervisor deployment or lifecycle operation."),
         resource_like.resource_like_spec("message", "Human alert/notification (escalation, not LLM)."),
+        resource_like.resource_like_spec("vault", "Redacted URTLog UrnVault credential reference."),
+        resource_like.resource_like_spec("secret", "Alias for URTLog UrnVault credential reference."),
+        resource_like.resource_like_spec("proc", "URTLog UnifiedRegistry / UriBus process operation."),
     ]
     return {spec.scheme: spec for spec in specs}
 

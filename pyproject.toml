@@ -31,7 +31,13 @@ uri3 = "uri3.cli:main"
 where = ["."]
 include = ["uri3*"]
 
+[tool.wellmanifest]
+standard = "0.20.168"
+revision = "b7d2de9ad8d1e993262d99cd92d89dfede23a116"
+gate = "project/governance-check.sh"
+
 [tool.pytest.ini_options]
+addopts = "-p wellmanifest_governance"
 testpaths = ["tests"]
 pythonpath = ["."]
 

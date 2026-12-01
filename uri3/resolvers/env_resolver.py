@@ -18,12 +18,30 @@ def _env_var_name(uri: str) -> str:
     return name
 
 
+def read_env_secret(uri: str) -> str | None:
+    """Internal secret boundary returning raw environment variable values."""
+    return os.environ.get(_env_var_name(uri))
+
+
 def resolve_env(uri: str) -> dict[str, str | bool | None]:
     name = _env_var_name(uri)
-    return {"name": name, "exists": name in os.environ, "value": os.environ.get(name)}
+    exists = name in os.environ
+    result: dict[str, str | bool | None] = {
+        "ref": f"env://{name}",
+        "name": name,
+        "exists": exists,
+        "present": exists,
+        "redacted": True,
+    }
+    if os.environ.get("URI3_ENV_ALLOW_PLAINTEXT", "").strip() == "1":
+        result["value"] = os.environ.get(name)
+        result["redacted"] = False
+    return result
 
 
 def _upsert_env_file(path: Path, name: str, value: str) -> None:
+    if path.is_symlink() or any(p.is_symlink() for p in path.parents):
+        raise ValueError("env:// persist refuses symlinked paths")
     lines: list[str] = []
     if path.exists():
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -40,6 +58,7 @@ def _upsert_env_file(path: Path, name: str, value: str) -> None:
         lines.append(f"{name}={value}")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+    os.chmod(path, 0o600)
 
 
 def _first(query: dict[str, list[str]], key: str) -> str | None:
@@ -70,13 +89,14 @@ def call_env(uri: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
 
     persist = _first(query, "persist")
     if persist:
+        if os.environ.get("URI3_ENV_ALLOW_PERSIST", "").strip() != "1":
+            raise PermissionError(
+                "env:// persist is disabled by default; store credentials in UrnVault (vault://) or set URI3_ENV_ALLOW_PERSIST=1"
+            )
+        if persist not in {"1", "true", "yes", ".env"}:
+            raise ValueError("env:// persist only permits the repository .env file")
         root = _repo_root()
-        if persist in {"1", "true", "yes", ".env"}:
-            path = root / ".env"
-        else:
-            path = Path(persist)
-            if not path.is_absolute():
-                path = root / path
+        path = root / ".env"
         _upsert_env_file(path, name, str(value))
         result["persisted"] = True
         result["path"] = str(path.resolve())

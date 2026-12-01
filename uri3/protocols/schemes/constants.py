@@ -35,4 +35,7 @@ SUPPORTED_SCHEMES = {
     "chat",
     "message",
     "nl",
+    "vault",
+    "secret",
+    "proc",
 }

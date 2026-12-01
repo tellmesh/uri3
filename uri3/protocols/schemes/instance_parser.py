@@ -84,6 +84,18 @@ def _parse_resource(uri: str) -> dict[str, Any]:
     return resolve_resource(uri)
 
 
+def _parse_vault(uri: str) -> dict[str, Any]:
+    from uri3.resolvers.vault_resolver import resolve_vault
+
+    return resolve_vault(uri)
+
+
+def _parse_proc(uri: str) -> dict[str, Any]:
+    from uri3.resolvers.vault_resolver import resolve_proc
+
+    return resolve_proc(uri)
+
+
 _SCHEME_PARSERS: dict[str, Callable[[str], dict[str, Any]]] = {
     "log": _parse_log,
     "env": _parse_env,
@@ -96,6 +108,9 @@ _SCHEME_PARSERS: dict[str, Callable[[str], dict[str, Any]]] = {
     "mcp": _parse_mcp,
     "docker": _parse_docker,
     "ssh": _parse_ssh,
+    "vault": _parse_vault,
+    "secret": _parse_vault,
+    "proc": _parse_proc,
 }
 
 
