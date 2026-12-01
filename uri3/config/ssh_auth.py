@@ -52,17 +52,17 @@ def _password_from_env_file(root: Path) -> str | None:
     return None
 
 
-def _resolve_password_value(value: Any) -> str | None:
+def _resolve_password_value(value: Any, *, root: Path | None = None) -> str | None:
     if value is None:
         return None
     if isinstance(value, str) and value.startswith("env://"):
-        from uri3.resolvers.env_resolver import resolve_env
+        from uri3.resolvers.env_resolver import read_env_secret
 
-        resolved = resolve_env(value).get("value")
-        return str(resolved) if resolved else None
-    if isinstance(value, str) and value.startswith("secret://"):
-        resolved = resolve_uri_values(value, resolve_secrets=True)
-        return str(resolved) if resolved else None
+        return read_env_secret(value)
+    if isinstance(value, str) and value.startswith(("vault://", "secret://")):
+        from uri3.resolvers.vault_resolver import read_vault_secret
+
+        return read_vault_secret(value, root=root)
     return str(value)
 
 
@@ -83,12 +83,12 @@ def resolve_ssh_password(ref: dict[str, Any] | None = None, *, root: Path | None
         for profile in profiles.values():
             match = profile.get("match") or {}
             if match and _profile_matches(ref, match):
-                password = _resolve_password_value(profile.get("password"))
+                password = _resolve_password_value(profile.get("password"), root=repo)
                 if password:
                     return password
 
     defaults = data.get("defaults") or {}
-    return _resolve_password_value(defaults.get("password"))
+    return _resolve_password_value(defaults.get("password"), root=repo)
 
 
 def ssh_auth_hint(ref: dict[str, Any] | None = None, *, stderr: str = "") -> str | None:

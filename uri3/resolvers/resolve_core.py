@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 from uri3.resolvers.dispatch import resolve_target, scheme_from_uri
 from uri3.resolvers.env_resolver import call_env
 from uri3.resolvers.python_resolver import call_python
+from uri3.resolvers.vault_resolver import call_proc, call_vault
 
 
 @dataclass
@@ -31,6 +32,10 @@ def call(uri: str, payload: dict[str, Any] | None = None) -> Any:
         return call_python(uri, payload or {})
     if parsed.scheme == "env":
         return call_env(uri, payload)
+    if parsed.scheme in {"vault", "secret"}:
+        return call_vault(uri, payload)
+    if parsed.scheme == "proc":
+        return call_proc(uri, payload)
     if parsed.scheme == "docker":
         from uri3.docker.controller import control_docker
 

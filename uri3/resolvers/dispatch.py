@@ -16,6 +16,7 @@ from uri3.resolvers.protocol_resolver import (
 )
 from uri3.resolvers.pypi_resolver import resolve_pypi
 from uri3.resolvers.python_resolver import resolve_python
+from uri3.resolvers.vault_resolver import resolve_proc, resolve_vault
 
 RESOURCE_SCHEMES = frozenset(
     {
@@ -56,6 +57,9 @@ RESOLVE_BY_SCHEME: dict[str, Callable[[str], Any]] = {
     "mcp": resolve_mcp,
     "docker": _resolve_docker,
     "file": resolve_file,
+    "vault": resolve_vault,
+    "secret": resolve_vault,
+    "proc": resolve_proc,
 }
 
 

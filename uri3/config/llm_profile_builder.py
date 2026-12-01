@@ -30,12 +30,17 @@ def chosen_profile_name(profile_name: str | None, defaults: dict[str, Any]) -> s
 
 
 def resolve_profile_api_key(api_key_uri: Any, *, resolve_secrets: bool) -> str | None:
-    if not resolve_secrets or not isinstance(api_key_uri, str) or not api_key_uri.startswith("env://"):
+    if not resolve_secrets or not isinstance(api_key_uri, str):
         return None
-    from uri3.resolvers.env_resolver import resolve_env
+    if api_key_uri.startswith("env://"):
+        from uri3.resolvers.env_resolver import read_env_secret
 
-    env = resolve_env(api_key_uri)
-    return env.get("value")
+        return read_env_secret(api_key_uri)
+    if api_key_uri.startswith(("vault://", "secret://")):
+        from uri3.resolvers.vault_resolver import read_vault_secret
+
+        return read_vault_secret(api_key_uri)
+    return None
 
 
 def normalize_model_name(model: str) -> str:
