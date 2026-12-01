@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from uri3.doctor.resource_access import export_tellmesh_resource_access_catalog
 from uri3.resolvers.explain import default_touri_registry, explain_uri
 
 
@@ -66,19 +67,26 @@ def write_registry_indexes(root: Path, *, registry_path: Path | None = None) -> 
     out_dir = root / ".registry"
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    catalog = export_tellmesh_resource_access_catalog(root, registry_path=registry)
     indexes = {
         "capability_index.json": build_capability_index(root, registry),
         "operation_index.json": build_operation_index(root),
         "uri_index.json": build_uri_index(root, registry),
+        "resource_access_catalog.json": catalog,
     }
     written: list[str] = []
+    counts: dict[str, int] = {}
     for name, payload in indexes.items():
         path = out_dir / name
         path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         written.append(str(path))
+        if "count" in payload:
+            counts[name] = int(payload["count"])
+        else:
+            counts[name] = len(payload.get("resources") or [])
     return {
         "ok": True,
         "directory": str(out_dir),
         "files": written,
-        "counts": {name: payload.get("count", 0) for name, payload in indexes.items()},
+        "counts": counts,
     }

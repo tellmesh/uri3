@@ -15,6 +15,7 @@ def register(app: typer.Typer) -> None:
         capability_plan: bool = typer.Option(False, "--capability-plan", help="Include uri2verify capability test plan check"),
         replay_failures: bool = typer.Option(False, "--replay-failures", help="Scan workflow logs for failed/blocked steps"),
         build_registry: bool = typer.Option(False, "--build-registry", help="Write .registry/ indexes"),
+        export_resource_access: bool = typer.Option(False, "--export-resource-access", help="Include wellmanifest.resource-access-catalog/v1 export"),
         strict_envelope: bool = typer.Option(False, "--strict-envelope", help="Fail when legacy workflow logs lack status fields"),
         migrate_envelope: bool = typer.Option(False, "--migrate-envelope", help="Backfill status fields in legacy workflow JSONL logs"),
     ) -> None:
@@ -24,6 +25,7 @@ def register(app: typer.Typer) -> None:
             capability_plan=capability_plan,
             replay_failures=replay_failures,
             build_registry=build_registry,
+            export_resource_access=export_resource_access,
             strict_envelope=strict_envelope,
             migrate_envelope=migrate_envelope,
         )
