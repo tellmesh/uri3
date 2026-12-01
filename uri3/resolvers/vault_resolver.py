@@ -24,7 +24,22 @@ _VALID_SEGMENT = re.compile(r"\A[A-Za-z0-9._:-]+\Z")
 _VALID_AUTHORITY = re.compile(r"\A[a-z0-9][a-z0-9.-]*\Z")
 _SHA256_HEX = re.compile(r"\A[0-9a-f]{64}\Z")
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
-_CONTROL_KEYS = frozenset({"actor", "roles", "tenant", "idempotency_key"})
+_CONTROL_KEYS = frozenset({"actor", "roles", "groups", "clearance", "tenant", "idempotency_key"})
+_DEFAULT_URTLOG_ROLES = ("assistant", "ops")
+_DEFAULT_URTLOG_GROUPS = ("ops",)
+_DEFAULT_URTLOG_CLEARANCE = "internal"
+
+
+def _parse_csv_env(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    parsed = tuple(item.strip() for item in raw.split(",") if item.strip())
+    return parsed or default
+
+
+def _default_urtlog_clearance() -> str:
+    return os.environ.get("URI3_URTLOG_CLEARANCE", "").strip() or _DEFAULT_URTLOG_CLEARANCE
 
 
 def resolve_urtlog_state_dir(root: Path | None = None) -> Path | None:
@@ -276,7 +291,12 @@ def resolve_proc(uri: str, *, principal: str = "tellmesh:uri3", root: Path | Non
                 from urtlog.registry import UnifiedRegistry
                 from urtlog.security import AccessContext
 
-                ctx = AccessContext(principal=principal, roles=frozenset({"assistant"}), max_sensitivity="internal")
+                ctx = AccessContext(
+                    principal=principal,
+                    roles=frozenset(_parse_csv_env("URI3_URTLOG_ROLES", _DEFAULT_URTLOG_ROLES)),
+                    groups=frozenset(_parse_csv_env("URI3_URTLOG_GROUPS", _DEFAULT_URTLOG_GROUPS)),
+                    max_sensitivity=_default_urtlog_clearance(),
+                )
                 with closing(UnifiedRegistry(state_dir)) as reg:
                     rows = reg.search(ctx, kind="uri", prefix=op_path, limit=8)
                     entry = next((row for row in rows if row.get("address") == norm_uri), None)
@@ -310,7 +330,19 @@ def call_proc(uri: str, payload: dict[str, Any] | None = None, *, root: Path | N
         k: v for k, v in raw.items() if k not in _CONTROL_KEYS
     }
     actor = str(raw.get("actor") or "tellmesh:uri3")
-    roles = tuple(str(r) for r in (raw.get("roles") or ("assistant",)))
+    raw_roles = raw.get("roles")
+    roles = (
+        tuple(str(r).strip() for r in raw_roles if str(r).strip())
+        if isinstance(raw_roles, (list, tuple, set, frozenset)) and raw_roles
+        else _parse_csv_env("URI3_URTLOG_ROLES", _DEFAULT_URTLOG_ROLES)
+    )
+    raw_groups = raw.get("groups")
+    groups = (
+        tuple(str(g).strip() for g in raw_groups if str(g).strip())
+        if isinstance(raw_groups, (list, tuple, set, frozenset)) and raw_groups
+        else _parse_csv_env("URI3_URTLOG_GROUPS", _DEFAULT_URTLOG_GROUPS)
+    )
+    clearance = str(raw.get("clearance") or _default_urtlog_clearance()).strip() or _DEFAULT_URTLOG_CLEARANCE
     tenant = str(raw.get("tenant") or "default")
     idem_key = str(raw["idempotency_key"]) if raw.get("idempotency_key") else None
 
@@ -325,6 +357,8 @@ def call_proc(uri: str, payload: dict[str, Any] | None = None, *, root: Path | N
                 "arguments": arguments,
                 "actor": actor,
                 "roles": list(roles),
+                "groups": list(groups),
+                "clearance": clearance,
                 "tenant": tenant,
                 **({"idempotency_key": idem_key} if idem_key else {}),
             },
@@ -333,7 +367,14 @@ def call_proc(uri: str, payload: dict[str, Any] | None = None, *, root: Path | N
         req = Request(
             f"{parsed.scheme}://{parsed.netloc}/v1/uribus/call",
             data=body,
-            headers={"Content-Type": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "X-Urtlog-Principal": actor,
+                "X-Urtlog-Roles": ",".join(roles),
+                "X-Urtlog-Groups": ",".join(groups),
+                "X-Urtlog-Clearance": clearance,
+            },
             method="POST",
         )
         opener = build_opener(ProxyHandler({}))
