@@ -297,6 +297,26 @@ def _collect_contract_resources(root: Path, owner_ref: str, observed_iso: str, a
         ))
 
 
+def _load_yaml_capabilities(registry_path: Path) -> list[tuple[str, str, str, str]]:
+    """Parse ``*.uri.capability.yaml`` directly when ``touri.loader`` or its runtime deps are unavailable."""
+    entries: list[tuple[str, str, str, str]] = []
+    for path in sorted(registry_path.glob("*.uri.capability.yaml")):
+        doc = _load_yaml_mapping(path)
+        cap = doc.get("capability")
+        if not isinstance(cap, Mapping):
+            continue
+        cap_id = str(cap.get("id") or "").strip()
+        if not cap_id:
+            continue
+        entries.append((
+            cap_id,
+            str(cap.get("kind") or "").strip().lower(),
+            str(cap.get("scheme") or "").strip(),
+            str(cap.get("operation") or "").strip(),
+        ))
+    return entries
+
+
 def _collect_touri_capabilities(
     registry_path: Path | None,
     owner_ref: str,
@@ -306,19 +326,27 @@ def _collect_touri_capabilities(
 ) -> None:
     if registry_path is None or not registry_path.is_dir():
         return
+    entries: list[tuple[str, str, str, str]]
     try:
         from touri.loader import load_registry
-    except ImportError:
-        return
-    seen_gap_keys: set[tuple[str, str, str]] = set()
-    try:
+
         manifests = load_registry(registry_path)
+        entries = [
+            (
+                str(getattr(m.capability, "id", "") or "").strip(),
+                str(getattr(m.capability, "kind", "") or "").strip().lower(),
+                str(getattr(m.capability, "scheme", "") or "").strip(),
+                str(getattr(m.capability, "operation", "") or "").strip(),
+            )
+            for m in manifests
+            if str(getattr(m.capability, "id", "") or "").strip()
+        ]
     except Exception:
-        return
-    for manifest in manifests:
-        cap = manifest.capability
-        cap_ident = _identifier(cap.id, "capability")
-        cap_kind = str(getattr(cap, "kind", "") or "").strip().lower()
+        entries = _load_yaml_capabilities(registry_path)
+
+    seen_gap_keys: set[tuple[str, str, str]] = set()
+    for cap_id, cap_kind, cap_scheme, cap_operation in entries:
+        cap_ident = _identifier(cap_id, "capability")
         if cap_kind in _READ_CAPABILITY_KINDS:
             locator = _safe_locator(f"proc://tellmesh/capability/{cap_ident}")
             if locator:
@@ -333,7 +361,7 @@ def _collect_touri_capabilities(
                     effects=["read"],
                     invocable=True,
                     detail_refs=[TELLMESH_CAPABILITY_DETAIL_REF],
-                    basis={"id": cap.id, "kind": cap_kind, "scheme": cap.scheme, "operation": cap.operation},
+                    basis={"id": cap_id, "kind": cap_kind, "scheme": cap_scheme, "operation": cap_operation},
                 ))
         else:
             gap_class = _identifier(f"mutating-{cap_ident}", "mutating-cap")

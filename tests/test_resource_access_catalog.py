@@ -170,3 +170,44 @@ def test_sync_tellmesh_catalog_to_urtlog_roundtrip(tmp_path: Path, monkeypatch) 
         for item in upserted
     )
     assert any(item["kind"] == "url" and item["address"] == "http://localhost:8101/health" for item in upserted)
+
+
+def test_collect_touri_capabilities_yaml_fallback_when_touri_import_fails(tmp_path: Path, monkeypatch) -> None:
+    root = _write_fixture_workspace(tmp_path, monkeypatch)
+    reg = root / "registry"
+    (reg / "weather_dry_run.uri.capability.yaml").write_text(
+        (
+            "version: 1\n"
+            "capability:\n"
+            "  id: workflow.weather.flow\n"
+            "  scheme: workflow\n"
+            "  operation: plan\n"
+            "  kind: query\n"
+        ),
+        encoding="utf-8",
+    )
+    (reg / "bank_transfer.uri.capability.yaml").write_text(
+        (
+            "version: 1\n"
+            "capability:\n"
+            "  id: workflow.bank.batch_transfer\n"
+            "  scheme: workflow\n"
+            "  operation: run\n"
+            "  kind: command\n"
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setitem(sys.modules, "touri.loader", None)
+
+    catalog = export_tellmesh_resource_access_catalog(root, registry_path=reg)
+    ops = [res for res in catalog["resources"] if res["kind"] == "operation"]
+    assert [op["address"] for op in ops] == ["proc://tellmesh/capability/workflow.weather.flow"]
+    assert ops[0]["invocable"] is True
+    assert ops[0]["effects"] == ["read"]
+    assert len(catalog["gaps"]) == 1
+    assert catalog["gaps"][0]["requiredCapability"] == "workflow.bank.batch_transfer"
+
+    conf = _load_account_runtime_conformance()
+    if conf is not None:
+        contracts = conf.ResourceAccessContracts()
+        conf.validate_resource_access(contracts, catalog)
