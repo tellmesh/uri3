@@ -17,6 +17,6 @@ def spec() -> SchemeSpec:
         examples=(
             "env://OPENROUTER_API_KEY",
             "env:///PATH",
-            "env://HYPERVISOR_SSH_PASSWORD?action=set&value=deploy&persist=1",
+            "vault://uritime.urtlog/urn:tellmesh:cred:hypervisor-ssh-password",
         ),
     )

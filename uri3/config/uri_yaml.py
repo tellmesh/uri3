@@ -28,6 +28,8 @@ URI_SCHEMES = {
     "docker",
     "git",
     "secret",
+    "vault",
+    "proc",
     "browser",
     "dom",
     "screen",
@@ -71,9 +73,17 @@ def load_uri_yaml(path: str | Path, *, unwrap_spec: bool = True) -> dict[str, An
 def _resolve_env_uri(value: str, *, resolve_secrets: bool) -> Any:
     if not resolve_secrets:
         return value
-    from uri3.resolvers.env_resolver import resolve_env
+    from uri3.resolvers.env_resolver import read_env_secret
 
-    return resolve_env(value).get("value")
+    return read_env_secret(value)
+
+
+def _resolve_vault_uri(value: str, *, resolve_secrets: bool) -> Any:
+    if not resolve_secrets:
+        return value
+    from uri3.resolvers.vault_resolver import read_vault_secret
+
+    return read_vault_secret(value)
 
 
 def _resolve_registered_uri(value: str) -> Any:
@@ -88,10 +98,12 @@ def _resolve_registered_uri(value: str) -> Any:
 
 def _resolve_scalar_uri(value: str, *, resolve_secrets: bool) -> Any:
     parsed = urlparse(value)
-    if not resolve_secrets and parsed.scheme in {"env", "secret"}:
+    if not resolve_secrets and parsed.scheme in {"env", "secret", "vault"}:
         return value
     if resolve_secrets and parsed.scheme == "env":
         return _resolve_env_uri(value, resolve_secrets=resolve_secrets)
+    if resolve_secrets and parsed.scheme in {"vault", "secret"}:
+        return _resolve_vault_uri(value, resolve_secrets=resolve_secrets)
     try:
         return _resolve_registered_uri(value)
     except ValueError:

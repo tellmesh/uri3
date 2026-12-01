@@ -11,18 +11,28 @@ from uri3.resolvers.router import Uri3Router, call, resolve
 
 
 def test_env_uri_resolution(monkeypatch):
+    monkeypatch.delenv("URI3_ENV_ALLOW_PLAINTEXT", raising=False)
     monkeypatch.setenv("OPENROUTER_API_KEY", "secret")
     result = resolve("env://OPENROUTER_API_KEY")
     assert result.kind == "env"
+    assert result.target["ref"] == "env://OPENROUTER_API_KEY"
     assert result.target["exists"] is True
-    assert result.target["value"] == "secret"
+    assert result.target["present"] is True
+    assert result.target["redacted"] is True
+    assert "value" not in result.target
+
+    monkeypatch.setenv("URI3_ENV_ALLOW_PLAINTEXT", "1")
+    unredacted = resolve("env://OPENROUTER_API_KEY")
+    assert unredacted.target["redacted"] is False
+    assert unredacted.target["value"] == "secret"
 
 
 def test_llm_uri_resolution():
     result = resolve("llm://openrouter/qwen/qwen3-coder-next")
     assert result.kind == "llm"
     assert result.target["provider"] == "openrouter"
-    assert result.target["api_key_uri"] == "env://OPENROUTER_API_KEY"
+    key_uri = result.target["api_key_uri"]
+    assert key_uri.startswith("env://") and key_uri.endswith("OPENROUTER_API_KEY")
 
 
 def test_pypi_uri_resolution():
@@ -63,22 +73,35 @@ def test_python_call():
     assert result == {"prompt": "weather map"}
 
 
-def test_env_call_set_persists_to_dotenv(tmp_path, monkeypatch):
+def test_env_call_set_persist_refused_by_default(tmp_path, monkeypatch):
+    monkeypatch.delenv("URI3_ENV_ALLOW_PERSIST", raising=False)
+    monkeypatch.setattr("uri3.resolvers.env_resolver._repo_root", lambda root=None: tmp_path)
+    with pytest.raises(PermissionError, match="disabled by default"):
+        call("env://HYPERVISOR_SSH_PASSWORD?action=set&value=deploy&persist=1")
+    assert not (tmp_path / ".env").exists()
+
+
+def test_env_call_set_persists_to_dotenv_when_opted_in(tmp_path, monkeypatch):
     monkeypatch.delenv("HYPERVISOR_SSH_PASSWORD", raising=False)
+    monkeypatch.setenv("URI3_ENV_ALLOW_PERSIST", "1")
     env_path = tmp_path / ".env"
     monkeypatch.setattr("uri3.resolvers.env_resolver._repo_root", lambda root=None: tmp_path)
-    result = call(f"env://HYPERVISOR_SSH_PASSWORD?action=set&value=deploy&persist={env_path.name}")
+    result = call("env://HYPERVISOR_SSH_PASSWORD?action=set&value=deploy&persist=1")
     assert result["action"] == "set"
     assert result["persisted"] is True
     assert os.environ["HYPERVISOR_SSH_PASSWORD"] == "deploy"
     assert "HYPERVISOR_SSH_PASSWORD=deploy" in env_path.read_text(encoding="utf-8")
+    assert (env_path.stat().st_mode & 0o777) == 0o600
+    with pytest.raises(ValueError, match="repository .env"):
+        call("env://HYPERVISOR_SSH_PASSWORD?action=set&value=deploy&persist=../escape")
 
 
 def test_env_call_set_updates_existing_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("URI3_ENV_ALLOW_PERSIST", "1")
     env_path = tmp_path / ".env"
     env_path.write_text("HYPERVISOR_SSH_PASSWORD=old\nOTHER=1\n", encoding="utf-8")
     monkeypatch.setattr("uri3.resolvers.env_resolver._repo_root", lambda root=None: tmp_path)
-    result = call(f"env://HYPERVISOR_SSH_PASSWORD?action=set&value=new&persist={env_path.name}")
+    result = call("env://HYPERVISOR_SSH_PASSWORD?action=set&value=new&persist=.env")
     assert result["persisted"] is True
     text = env_path.read_text(encoding="utf-8")
     assert "HYPERVISOR_SSH_PASSWORD=new" in text

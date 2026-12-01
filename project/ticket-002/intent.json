@@ -1,0 +1,98 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-002",
+  "summary": "Resolve vault and uribus addresses via urtlog and redact env URI values",
+  "workstream": "application",
+  "classification": {
+    "kind": "FEATURE",
+    "priority": "P2",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-002/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "uri3/**",
+    "config/uri3.uri.yaml",
+    "tests/**"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "4105f23e7b4eec79a0e52348d6f401a9cec7fb20",
+    "targetBranch": "main",
+    "outcome": "vault:// and secret:// resolve via URTLog UrnVault (metadata-only publicly, explicit secret boundary internally), proc:// resolves via UnifiedRegistry and dispatches via UriBus, and env:// redacts plaintext values and disables .env persistence by default.",
+    "nonGoals": [
+      "Do not change tellmesh/tellmesh configs (handled in tellmesh/tellmesh ticket-002)",
+      "Do not hardcode credentials or allow arbitrary file writes via persist="
+    ],
+    "complexity": "L",
+    "estimatedMinutes": 45,
+    "budgets": {
+      "maxImplementationFiles": 15,
+      "maxAffectedComponents": 3,
+      "maxPublicInterfaceChanges": 2,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Align uri3 credential and process resolution with URTLog UrnVault + UriBus and wellmanifest.resource-access-catalog/v1: redact env:// and vault:// public resolutions, gate .env persistence behind URI3_ENV_ALLOW_PERSIST=1 (restricted to repo .env), and route proc:// through UnifiedRegistry and UriBus.",
+      "components": [
+        {
+          "name": "uri3-resolvers",
+          "paths": [
+            "uri3/resolvers/**",
+            "uri3/protocols/**"
+          ]
+        },
+        {
+          "name": "uri3-config",
+          "paths": [
+            "uri3/config/**",
+            "config/uri3.uri.yaml"
+          ]
+        },
+        {
+          "name": "uri3-tests",
+          "paths": [
+            "tests/**"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [
+        "resolve_env returns redacted metadata unless URI3_ENV_ALLOW_PLAINTEXT=1",
+        "Added vault://, secret://, proc:// resolvers and URI schemes"
+      ],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert ticket branch PR."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "python3 -m pytest -q"
+        ],
+        "evidence": "project/ticket-002/README.md"
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "./project/governance-check.sh"
+        ],
+        "evidence": "project/ticket-002/README.md"
+      }
+    ]
+  }
+}

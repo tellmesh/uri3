@@ -19,6 +19,6 @@ spec:
     - uri3 list
     - uri3 scan http
     - uri3 scan --all
-    - uri3 call 'env://HYPERVISOR_SSH_PASSWORD?action=set&value=deploy&persist=1'
+    - uri3 resolve 'vault://uritime.urtlog/urn:tellmesh:cred:hypervisor-ssh-password'
     - uri3 call 'docker://stack/ssh-testenv?action=up'
     - uri3 schema ssh://
