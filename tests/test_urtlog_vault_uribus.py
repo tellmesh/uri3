@@ -149,6 +149,8 @@ def test_proc_resolve_via_registry_and_call_via_uribus(tmp_path: Path, monkeypat
     metrics_res = call("proc://uribus/metrics/plan-to-log", {"window_seconds": 3600})
     assert metrics_res["ok"] is True
     assert metrics_res["result"]["schema"] == "uritime.uribus.plan-to-log-metrics/v1"
+    reuse_res = call("proc://uribus/telemetry/reuse-summary", {"window_seconds": 3600})
+    assert reuse_res["ok"] is True
     with closing(UrtLogStore(state_dir)) as store:
         assert store.conn.execute("SELECT count(*) FROM events").fetchone()[0] >= 2
 
@@ -163,7 +165,13 @@ def test_proc_call_loopback_http_and_rejects_remote_origin(monkeypatch: pytest.M
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
             length = int(self.headers.get("Content-Length", "0"))
-            received.append({"path": self.path, "body": json.loads(self.rfile.read(length))})
+            received.append(
+                {
+                    "path": self.path,
+                    "headers": {k.lower(): v for k, v in self.headers.items()},
+                    "body": json.loads(self.rfile.read(length)),
+                }
+            )
             payload = json.dumps({"ok": True, "result": {"pong": True}}).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -179,11 +187,24 @@ def test_proc_call_loopback_http_and_rejects_remote_origin(monkeypatch: pytest.M
     t.start()
     try:
         monkeypatch.setenv("URTLOG_API_URL", f"http://127.0.0.1:{srv.server_address[1]}")
-        out = call("proc://uribus/system/ping", {"arguments": {"hello": "world"}})
+        out = call("proc://uribus/telemetry/reuse-summary", {"arguments": {"window_seconds": 3600}})
         assert out["ok"] is True
         assert received[0]["path"] == "/v1/uribus/call"
-        assert received[0]["body"]["uri"] == "proc://uribus/system/ping"
-        assert received[0]["body"]["arguments"] == {"hello": "world"}
+        assert received[0]["body"]["uri"] == "proc://uribus/telemetry/reuse-summary"
+        assert received[0]["body"]["arguments"] == {"window_seconds": 3600}
+        assert received[0]["body"]["roles"] == ["assistant", "ops"]
+        assert received[0]["headers"]["x-urtlog-principal"] == "tellmesh:uri3"
+        assert received[0]["headers"]["x-urtlog-roles"] == "assistant,ops"
+        assert received[0]["headers"]["x-urtlog-groups"] == "ops"
+        assert received[0]["headers"]["x-urtlog-clearance"] == "internal"
+
+        monkeypatch.setenv("URI3_URTLOG_ROLES", "ops,validator")
+        monkeypatch.setenv("URI3_URTLOG_GROUPS", "ops,audit")
+        out_custom = call("proc://uribus/system/ping", {"probe": 2})
+        assert out_custom["ok"] is True
+        assert received[1]["body"]["roles"] == ["ops", "validator"]
+        assert received[1]["headers"]["x-urtlog-roles"] == "ops,validator"
+        assert received[1]["headers"]["x-urtlog-groups"] == "ops,audit"
     finally:
         srv.shutdown()
         srv.server_close()
