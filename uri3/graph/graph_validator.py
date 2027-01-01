@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -13,8 +14,22 @@ from uri3.graph.models import WorkflowGraph
 from uri3.validators.uri_validator import validate_uri
 
 
-def _schema_path(name: str) -> Path:
-    return find_repo_root() / "schemas" / name
+def _workflow_schema() -> dict[str, Any]:
+    """Use a selected checkout, or the packaged schema if none is available."""
+    override = os.environ.get("HYPERVISOR_REPO_ROOT")
+    if override:
+        root = Path(override).expanduser().resolve()
+    else:
+        try:
+            root = find_repo_root()
+        except FileNotFoundError:
+            from uri3.graph._workflow_schema import WORKFLOW_SCHEMA_JSON
+
+            return json.loads(WORKFLOW_SCHEMA_JSON)
+
+    # A missing or unreadable schema in a selected root is a configuration error.
+    path = root / "schemas" / "workflow_graph.schema.json"
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _resolve_graph_source_path(source: str | Path) -> Path:
@@ -64,8 +79,7 @@ def load_workflow_graph(source: str | Path | dict[str, Any] | WorkflowGraph) -> 
 
 
 def validate_workflow_schema(graph: dict[str, Any]) -> list[str]:
-    schema = json.loads(_schema_path("workflow_graph.schema.json").read_text(encoding="utf-8"))
-    validator = Draft202012Validator(schema)
+    validator = Draft202012Validator(_workflow_schema())
     return [f"{list(error.path)}: {error.message}" for error in sorted(validator.iter_errors(graph), key=lambda item: item.path)]
 
 
